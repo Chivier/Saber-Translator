@@ -94,7 +94,7 @@ class PaddleOCRHandler:
                 self.ocr = PaddleOCR(
                     use_angle_cls=True,  # 使用方向分类器
                     lang=lang_code,      # 设置识别语言
-                    use_gpu=False,       # 默认使用CPU
+                    use_gpu=False,       # 使用CPU (PaddlePaddle在macOS上GPU支持有限)
                     det_model_dir=det_model_dir,  # 检测模型路径
                     rec_model_dir=rec_model_dir,  # 识别模型路径
                     cls_model_dir=cls_model_dir,  # 方向分类模型路径
@@ -116,7 +116,7 @@ class PaddleOCRHandler:
                     self.ocr = PaddleOCR(
                         use_angle_cls=True,
                         lang="en",
-                        use_gpu=False,
+                        use_gpu=False,  # 使用CPU (PaddlePaddle在macOS上GPU支持有限)
                         det_model_dir=en_det_model_dir,
                         rec_model_dir=en_rec_model_dir,
                         cls_model_dir=cls_model_dir,

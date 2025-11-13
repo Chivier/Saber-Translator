@@ -16,9 +16,24 @@ except ModuleNotFoundError:
 logger = logging.getLogger("YOLOInterface")
 # logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s') # 如果需要独立日志
 
+# --- 设备检测 (支持 CUDA 和 Apple Silicon MPS) ---
+def get_device():
+    """检测并返回最佳可用设备"""
+    if torch.cuda.is_available():
+        device = "cuda"
+        logger.info(f"检测到CUDA GPU: {torch.cuda.get_device_name(0)}，将使用GPU加速")
+    elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+        device = "mps"
+        logger.info("检测到Apple Silicon MPS，将使用GPU加速")
+    else:
+        device = "cpu"
+        logger.info("未检测到GPU，将使用CPU运行")
+    return device
+
 # --- 全局变量存储加载的模型 ---
 _yolo_model = None
 _model_conf = 0.6 # 默认置信度阈值
+_device = get_device()  # 初始化设备
 
 def load_yolo_model(weights_name='best.pt', repo_dir_name='ultralytics_yolov5_master', conf_threshold=0.6):
     """
@@ -68,7 +83,10 @@ def load_yolo_model(weights_name='best.pt', repo_dir_name='ultralytics_yolov5_ma
 
         _yolo_model.conf = conf_threshold
         _model_conf = conf_threshold # 保存当前置信度
-        logger.info(f"YOLOv5 模型加载成功，置信度设置为: {conf_threshold}")
+
+        # 将模型移动到检测到的设备 (CUDA/MPS/CPU)
+        _yolo_model.to(_device)
+        logger.info(f"YOLOv5 模型加载成功，使用设备: {_device}，置信度设置为: {conf_threshold}")
         return _yolo_model
     except Exception as e:
         logger.error(f"加载 YOLOv5 模型失败: {e}", exc_info=True)

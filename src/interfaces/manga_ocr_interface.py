@@ -65,22 +65,31 @@ def get_manga_ocr_instance():
         logger.info("开始初始化 MangaOCR 实例，如果首次使用可能会自动下载模型文件。")
         import time
         start_time = time.time()
-        # 检测GPU并设置使用
+        # 检测GPU并设置使用 (支持 CUDA 和 Apple Silicon MPS)
         import torch
-        force_cpu = not torch.cuda.is_available()
+
+        # 检测可用的加速设备
+        if torch.cuda.is_available():
+            force_cpu = False
+            device_name = torch.cuda.get_device_name(0)
+            logger.info(f"检测到CUDA GPU: {device_name}，将使用GPU加速")
+        elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+            force_cpu = False
+            logger.info("检测到Apple Silicon MPS，将使用GPU加速")
+        else:
+            force_cpu = True
+            logger.info("未检测到GPU，将使用CPU运行")
+
         if not force_cpu:
-            logger.info(f"检测到GPU: {torch.cuda.get_device_name(0)}，将使用GPU加速")
             # 试图使用半精度加速
             try:
                 torch._C._jit_set_profiling_executor(False)
                 torch._C._jit_set_profiling_mode(False)
                 if torch.cuda.is_available():
-                    # 尝试自动混合精度
+                    # 尝试自动混合精度 (CUDA only)
                     torch.set_float32_matmul_precision('high')
             except Exception as e:
                 logger.warning(f"设置torch优化选项失败: {e}")
-        else:
-            logger.info("未检测到GPU，将使用CPU运行")
             
         # 修改：使用离线模式，优先使用本地模型，不尝试下载
         logger.info("优先使用本地模型，已设置离线模式...")
@@ -141,10 +150,9 @@ def preload_manga_ocr():
         try:
             # 调整torch内存管理，加速加载
             torch.set_grad_enabled(False)  # 禁用梯度计算
-            # 设置更高的内存效率
-            torch.backends.cudnn.benchmark = True
-            # 部分型号的GPU可以尝试这个选项
+            # 设置更高的内存效率 (仅适用于CUDA)
             if torch.cuda.is_available():
+                torch.backends.cudnn.benchmark = True
                 # 使用混合精度加快计算
                 torch.backends.cuda.matmul.allow_tf32 = True
         except Exception as e:
@@ -158,20 +166,9 @@ def preload_manga_ocr():
     
     # 启动后台线程进行预加载，不阻堵主线程
     preload_thread = threading.Thread(target=_preload_task, daemon=True)
-    # 设置高优先级
     try:
         preload_thread.start()
-        # 尝试调整线程优先级(仅适用于Windows系统)
-        if sys.platform == 'win32':
-            import ctypes
-            # 设置高优先级 - Windows API
-            thread_id = ctypes.c_long(preload_thread.ident)
-            try:
-                kernel32 = ctypes.windll.kernel32
-                kernel32.SetThreadPriority(kernel32.GetCurrentThread(), 2)  # THREAD_PRIORITY_ABOVE_NORMAL
-                logger.info("已提高预加载线程优先级")
-            except Exception as e:
-                logger.warning(f"修改线程优先级失败: {e}")
+        logger.info("已启动预加载线程")
     except Exception as e:
         logger.error(f"启动预加载线程失败: {e}")
         

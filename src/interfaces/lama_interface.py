@@ -117,10 +117,17 @@ def lama_clean_object(image, mask):
         init_image = image.convert("RGB")
         mask_image = mask.convert("RGB")
         
-        # 检查是否有可用GPU
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        logger.info(f"LAMA使用设备: {device}")
-        
+        # 检查是否有可用GPU (支持 CUDA 和 Apple Silicon MPS)
+        if torch.cuda.is_available():
+            device = "cuda:0"
+            logger.info("LAMA使用设备: CUDA GPU")
+        elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+            device = "mps"
+            logger.info("LAMA使用设备: Apple Silicon MPS")
+        else:
+            device = "cpu"
+            logger.info("LAMA使用设备: CPU")
+
         result = None
         try:
             Lama.to(device)
@@ -133,6 +140,11 @@ def lama_clean_object(image, mask):
             Lama.to("cpu")
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+                try:
+                    torch.mps.empty_cache()
+                except AttributeError:
+                    pass  # 旧版PyTorch可能没有mps.empty_cache()
         
         return result
     except Exception as e:
